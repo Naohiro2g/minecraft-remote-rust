@@ -281,6 +281,27 @@ pub fn get_block_request(id: u64, x: i64, y: i64, z: i64) -> JsonRpcRequest<Valu
     JsonRpcRequest::new(id, "world.getBlock", json!([x, y, z]))
 }
 
+/// Canonical build context returned by `build.setDimension` and `build.setOrigin`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildContext {
+    /// Canonical fully qualified dimension key.
+    pub dimension: String,
+    /// Canonical build origin `[x, y, z]`.
+    pub origin: [i64; 3],
+}
+
+/// Builds a `build.setDimension` JSON-RPC request.
+#[must_use]
+pub fn set_dimension_request(id: u64, dimension: &str) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "build.setDimension", json!([dimension]))
+}
+
+/// Builds a `build.setOrigin` JSON-RPC request.
+#[must_use]
+pub fn set_origin_request(id: u64, x: i64, y: i64, z: i64) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "build.setOrigin", json!([x, y, z]))
+}
+
 /// Builds a `connection.flush` JSON-RPC request (`wire` §3.5).
 #[must_use]
 pub fn flush_request(id: u64) -> JsonRpcRequest<Value> {

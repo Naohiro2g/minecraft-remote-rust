@@ -17,8 +17,9 @@ pub use auth::{
     PairingPrompt, Secret,
 };
 pub use block::{BlockSpec, BlockStateValue, BlockValue};
-pub use client::{Client, ClientConfig};
-pub use error::{Error, ServerError};
+pub use client::{Client, ClientConfig, ClientEvent, FlushReport, ReconnectPolicy};
+pub use error::{Error, NotSentCause, ServerError};
+pub use protocol::types::BuildContext;
 pub use transport::{
     Clock, SystemClock, TcpKeepaliveConfig, TcpTransportConnector, TransportConnector,
     TransportReader, TransportSplit, TransportWriter,

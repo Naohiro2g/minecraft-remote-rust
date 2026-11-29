@@ -14,6 +14,13 @@ pub trait Clock: Send + Sync + 'static {
 
     /// Blocks the current thread for `duration`.
     fn sleep(&self, duration: Duration);
+
+    /// Maximum real-time sleep step when waiting on a condition variable for a
+    /// clock-based deadline. Real clocks return `remaining` (zero polling);
+    /// virtual test clocks can return a small step (e.g. 2ms) to notice `advance()`.
+    fn wait_step(&self, remaining: Duration) -> Duration {
+        remaining
+    }
 }
 
 /// Default [`Clock`] backed by `std::time::Instant` and `std::thread::sleep`.

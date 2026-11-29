@@ -78,6 +78,50 @@ impl fmt::Display for ServerError {
     }
 }
 
+/// Reason why a request could not be sent (`2026-11-11-01` ⑤A).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotSentCause {
+    /// Reconnection transport dial failed.
+    ConnectionFailed {
+        /// Underlying connection error description.
+        detail: String,
+    },
+    /// Reconnection `hello` was rejected due to protocol incompatibility.
+    IncompatibleProtocol {
+        /// Protocol version required by the client.
+        client_requires: ProtocolVersion,
+        /// Protocol version reported by the server.
+        server: ProtocolVersion,
+    },
+    /// Reconnection `hello` returned `auth_required` (automatic pairing is forbidden).
+    PairingRequired,
+    /// Automatic reconnection is disabled and the connection is already closed.
+    ReconnectDisabled,
+    /// Underlying transport write failed before transmission completed.
+    WriteFailed {
+        /// Underlying write error description.
+        detail: String,
+    },
+}
+
+impl fmt::Display for NotSentCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ConnectionFailed { detail } => write!(f, "connection failed: {detail}"),
+            Self::IncompatibleProtocol {
+                client_requires,
+                server,
+            } => write!(
+                f,
+                "incompatible protocol on reconnect: server {server}, client requires {client_requires}"
+            ),
+            Self::PairingRequired => f.write_str("pairing required during automatic reconnection"),
+            Self::ReconnectDisabled => f.write_str("automatic reconnection is disabled"),
+            Self::WriteFailed { detail } => write!(f, "write failed: {detail}"),
+        }
+    }
+}
+
 /// Top-level error type for the Rust McRemote client.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -100,8 +144,8 @@ pub enum Error {
     },
     /// Request was not sent because connection/reconnection failed before transmission.
     NotSent {
-        /// Local cause description.
-        cause: String,
+        /// Structured cause distinguishing not-sent failures from `CompletionUnknown`.
+        cause: NotSentCause,
     },
     /// Client determined locally that the pairing TTL (`expires_in`) elapsed.
     PairingTimedOutLocally,
@@ -129,6 +173,31 @@ pub enum Error {
         /// Configuration validation message.
         message: String,
     },
+}
+
+impl Error {
+    /// Returns `true` for either a server-reported `pair_expired` error or a
+    /// client-detected [`Error::PairingTimedOutLocally`] (`2026-11-11-01` ⑧).
+    #[must_use]
+    pub fn is_pairing_expired(&self) -> bool {
+        match self {
+            Self::PairingTimedOutLocally => true,
+            Self::Server(err) => err.reason() == Some("pair_expired"),
+            _ => false,
+        }
+    }
+
+    /// Returns `true` when this error represents a local `CompletionUnknown` failure.
+    #[must_use]
+    pub const fn is_completion_unknown(&self) -> bool {
+        matches!(self, Self::CompletionUnknown { .. })
+    }
+
+    /// Returns `true` when this error represents a local `NotSent` failure.
+    #[must_use]
+    pub const fn is_not_sent(&self) -> bool {
+        matches!(self, Self::NotSent { .. })
+    }
 }
 
 impl fmt::Display for Error {
