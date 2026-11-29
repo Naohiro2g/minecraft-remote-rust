@@ -281,6 +281,58 @@ pub fn get_block_request(id: u64, x: i64, y: i64, z: i64) -> JsonRpcRequest<Valu
     JsonRpcRequest::new(id, "world.getBlock", json!([x, y, z]))
 }
 
+/// Builds a `world.setBlocks` JSON-RPC request (`DEBUG` / `TRACE` mode).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn set_blocks_request(
+    id: u64,
+    x1: i64,
+    y1: i64,
+    z1: i64,
+    x2: i64,
+    y2: i64,
+    z2: i64,
+    spec: &BlockSpec,
+) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "world.setBlocks", json!([x1, y1, z1, x2, y2, z2, spec]))
+}
+
+/// Builds a `world.setBlocks` JSON-RPC notification (`FAST` mode).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn set_blocks_notification(
+    x1: i64,
+    y1: i64,
+    z1: i64,
+    x2: i64,
+    y2: i64,
+    z2: i64,
+    spec: &BlockSpec,
+) -> JsonRpcNotification<Value> {
+    JsonRpcNotification::new("world.setBlocks", json!([x1, y1, z1, x2, y2, z2, spec]))
+}
+
+/// Builds a `world.getBlocks` JSON-RPC request.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn get_blocks_request(
+    id: u64,
+    x1: i64,
+    y1: i64,
+    z1: i64,
+    x2: i64,
+    y2: i64,
+    z2: i64,
+) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "world.getBlocks", json!([x1, y1, z1, x2, y2, z2]))
+}
+
+/// Builds a `chat.post` JSON-RPC request.
+#[must_use]
+pub fn post_to_chat_request(id: u64, message: &str) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "chat.post", json!([message]))
+}
+
 /// Canonical build context returned by `build.setDimension` and `build.setOrigin`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildContext {

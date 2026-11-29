@@ -20,7 +20,8 @@ use crate::protocol::jsonrpc::{
 use crate::protocol::types::{
     AuthWireParams, BuildContext, BuildSpec, ClientInfo, HelloParams, HelloResult, PairBeginParams,
     PairBeginResult, PairPollParams, PairPollResult, ServerIdentity, flush_request,
-    get_block_request, set_block_notification, set_block_request, set_dimension_request,
+    get_block_request, get_blocks_request, post_to_chat_request, set_block_notification,
+    set_block_request, set_blocks_notification, set_blocks_request, set_dimension_request,
     set_origin_request,
 };
 use crate::transport::{
@@ -1389,29 +1390,37 @@ impl Client {
         Ok(ctx)
     }
 
-    /// Sets a block at `(x, y, z)` in `DEBUG` mode (waits for `result: null` acknowledgement).
-    pub fn set_block(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
-        let req = set_block_request(0, x, y, z, &spec);
-        let result = self.send_raw_request(&req.method, req.params)?;
+    fn send_null_command(&self, method: &str, params: Value) -> Result<(), Error> {
+        let result = self.send_raw_request(method, params)?;
         if !result.is_null() {
             return Err(Error::ProtocolViolation {
-                message: format!("expected null result from world.setBlock, got {result}"),
+                message: format!("expected null result from {method}, got {result}"),
             });
         }
         Ok(())
     }
 
-    /// Sets a block at `(x, y, z)` in `FAST` mode (JSON-RPC notification without waiting).
-    pub fn set_block_fast(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
+    fn send_fast_notification(&self, method: &str, params: Value) -> Result<(), Error> {
         let (conn, epoch) = self.ensure_connected()?;
-        let notif = set_block_notification(x, y, z, &spec);
-        conn.send_notification(&notif.method, notif.params)?;
+        conn.send_notification(method, params)?;
         if let Ok(mut guard) = self.inner.session.lock()
             && !guard.unflushed_fast_epochs.contains(&epoch)
         {
             guard.unflushed_fast_epochs.push(epoch);
         }
         Ok(())
+    }
+
+    /// Sets a block at `(x, y, z)` in `DEBUG` mode (waits for `result: null` acknowledgement).
+    pub fn set_block(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
+        let req = set_block_request(0, x, y, z, &spec);
+        self.send_null_command(&req.method, req.params)
+    }
+
+    /// Sets a block at `(x, y, z)` in `FAST` mode (JSON-RPC notification without waiting).
+    pub fn set_block_fast(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
+        let notif = set_block_notification(x, y, z, &spec);
+        self.send_fast_notification(&notif.method, notif.params)
     }
 
     /// Reads the block at `(x, y, z)` and returns its canonical [`BlockValue`].
@@ -1421,6 +1430,64 @@ impl Client {
         serde_json::from_value(result).map_err(|err| Error::ProtocolViolation {
             message: format!("invalid BlockValue from world.getBlock: {err}"),
         })
+    }
+
+    /// Fills a cuboid region `[(x1, y1, z1)..=(x2, y2, z2)]` in `DEBUG` mode
+    /// (waits for `result: null` acknowledgement).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_blocks(
+        &self,
+        x1: i64,
+        y1: i64,
+        z1: i64,
+        x2: i64,
+        y2: i64,
+        z2: i64,
+        spec: BlockSpec,
+    ) -> Result<(), Error> {
+        let req = set_blocks_request(0, x1, y1, z1, x2, y2, z2, &spec);
+        self.send_null_command(&req.method, req.params)
+    }
+
+    /// Fills a cuboid region `[(x1, y1, z1)..=(x2, y2, z2)]` in `FAST` mode
+    /// (JSON-RPC notification without waiting).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_blocks_fast(
+        &self,
+        x1: i64,
+        y1: i64,
+        z1: i64,
+        x2: i64,
+        y2: i64,
+        z2: i64,
+        spec: BlockSpec,
+    ) -> Result<(), Error> {
+        let notif = set_blocks_notification(x1, y1, z1, x2, y2, z2, &spec);
+        self.send_fast_notification(&notif.method, notif.params)
+    }
+
+    /// Reads a bounded cuboid region `[(x1, y1, z1)..=(x2, y2, z2)]` in wire scan order
+    /// (`x` outer, `y` middle, `z` inner ascending).
+    pub fn get_blocks(
+        &self,
+        x1: i64,
+        y1: i64,
+        z1: i64,
+        x2: i64,
+        y2: i64,
+        z2: i64,
+    ) -> Result<Vec<BlockValue>, Error> {
+        let req = get_blocks_request(0, x1, y1, z1, x2, y2, z2);
+        let result = self.send_raw_request(&req.method, req.params)?;
+        serde_json::from_value(result).map_err(|err| Error::ProtocolViolation {
+            message: format!("invalid BlockValue array from world.getBlocks: {err}"),
+        })
+    }
+
+    /// Posts a chat message via `chat.post` (waits for `result: null` acknowledgement).
+    pub fn post_to_chat(&self, message: &str) -> Result<(), Error> {
+        let req = post_to_chat_request(0, message);
+        self.send_null_command(&req.method, req.params)
     }
 
     /// Sends `connection.flush` and returns a [`FlushReport`] describing excluded prior epochs.
