@@ -1,0 +1,10 @@
+[package]
+name = "minecraft-remote-client"
+version = "0.1.0"
+edition = "2024"
+description = "General-purpose Rust client library for the Minecraft Remote Protocol"
+license = "MIT"
+repository = "https://github.com/Naohiro2g/minecraft-remote-rust"
+publish = false
+
+[dependencies]
