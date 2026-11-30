@@ -1,0 +1,9 @@
+/target
+Cargo.lock
+.ipynb_checkpoints/
+
+# Directory-local connection target and generated server constants
+/src/param.rs
+/src/mc_constants.rs
+/src/mc_constants.manifest.json
+/src/.mc_constants.*

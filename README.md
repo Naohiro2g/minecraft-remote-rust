@@ -7,10 +7,11 @@
 
 ## 現在地
 
-直接 TCP 接続で `hello`・ペアリング・ブロック操作・チャット送信・`close` まで動作します。
+直接 TCP 接続で `hello`・ペアリング・ブロック操作・チャット送信・カタログ取得（`catalog.get`）・`close` まで動作します。
 
 - 対象 protocol は `24.0.0` です。
-- 対応メソッド: `world.setBlock`（`DEBUG` / `FAST`）、`world.getBlock`、`world.setBlocks`（`DEBUG` / `FAST`）、`world.getBlocks`、`chat.post`（`post_to_chat`）、`build.setDimension`、`build.setOrigin`、`connection.flush`
+- 対応メソッド: `world.setBlock`（`DEBUG` / `FAST`）、`world.getBlock`、`world.setBlocks`（`DEBUG` / `FAST`）、`world.getBlocks`、`chat.post`（`post_to_chat`）、`build.setDimension`、`build.setOrigin`、`connection.flush`、`catalog.get`
+- `CatalogCache` で PC グローバルキャッシュ（`$MCREMOTE_CACHE_DIR` → `$XDG_CACHE_HOME/mcremote` → `~/.cache/mcremote`）を Python クライアントと共有し、`write_rust_constants` で `mc_constants.rs` を生成できます。
 - E2 の受信アイドルタイムアウト・TCP keepalive 生存確認・自動再接続に対応しています。
 - crates.io にはまだ公開していません（`publish = false`）。
 - イベント購読やプレイヤー・エンティティ・WebSocket / Bridge 経路などは今後の実装です。
@@ -31,6 +32,7 @@ fn main() -> Result<(), minecraft_remote_client::Error> {
 
     let client = Client::connect(config)?;
     client.post_to_chat("Hello from Rust!")?;
+    client.set_block(0, 65, 0, "diamond_block")?;
     client.set_blocks(0, 64, 0, 1, 64, 1, BlockSpec::new("gold_block"))?;
     let blocks = client.get_blocks(0, 64, 0, 1, 64, 1)?;
     println!("read {} blocks", blocks.len());
@@ -39,9 +41,22 @@ fn main() -> Result<(), minecraft_remote_client::Error> {
 }
 ```
 
+## 学習用スターター（別ファイル定数参照・環境分離）
+
+接続設定（`src/param.rs`）とサーバー由来の定数（`src/mc_constants.rs`）を建築コードから分離して試す場合は、独立クレート [`starter/`](starter/README_ja.md) を使ってください（Python からの最短移植スタイルと Rust らしいスタイルの両方を並べています）。
+
+```sh
+cd starter
+cp src/param.template.rs src/param.rs
+cargo run --bin hello          # 接続 & mc_constants.rs を生成
+cargo run --bin with_constants # 生成された定数補完を使って建築
+```
+
+Jupyter Notebook（`evcxr_jupyter`）で 1 セルずつ対話的に試したい場合は [`starter/notebooks/playground.ipynb`](starter/notebooks/playground.ipynb)（手順は [`starter/README_ja.md`](starter/README_ja.md)）を参照してください。
+
 ## 作例で試す
 
-接続先のホスト・ポート・座標は環境変数で指定できます（`MCREMOTE_RESTORE=1` で実行前のブロックに戻します）。
+ルート [`examples/`](examples/) の作例は、接続先のホスト・ポート・座標を環境変数で指定できます（`MCREMOTE_RESTORE=1` で実行前のブロックに戻します）。
 
 ```sh
 # 1ブロック設置・読み戻し
@@ -51,9 +66,13 @@ MCREMOTE_HOST=127.0.0.1 MCREMOTE_PORT=25575 MCREMOTE_RESTORE=1 \
 # チャット送信 + 2x1x2 領域設置・読み戻し
 MCREMOTE_HOST=127.0.0.1 MCREMOTE_PORT=25575 MCREMOTE_RESTORE=1 \
   cargo run --example blocks_and_chat
+
+# ライブサーバーから catalog.get を取得・キャッシュ（--out で mc_constants.rs 出力）
+MCREMOTE_HOST=127.0.0.1 MCREMOTE_PORT=25575 \
+  cargo run --example sync_catalog
 ```
 
-ペアリングが必要なサーバーでは `/mcremote pair NNN-NNN` が表示されるので、Minecraft または箱庭のチャットで実行してください。検証が通ると `PULSE_PASS` を表示します。
+ペアリングが必要なサーバーでは `/mcremote pair NNN-NNN` が表示されるので、Minecraft または箱庭のチャットで実行してください。検証が通ると `PULSE_PASS`（カタログ同期では `CATALOG_SYNC_PASS`）を表示します。
 
 ## 接続が切れたとき
 
@@ -74,6 +93,7 @@ cargo test
 ## 設計・ドキュメント
 
 - 最初の縦 slice 設計: [`docs/first-vertical-slice-design_ja.md`](docs/first-vertical-slice-design_ja.md)
+- スターター手順: [`starter/README_ja.md`](starter/README_ja.md)
 - SSOT（[`Naohiro2g/mc-remote-knowledge`](https://github.com/Naohiro2g/mc-remote-knowledge)）:
   - [`21-rust-client/README_ja.md`](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/21-rust-client/README_ja.md)
   - [`10-protocol/README_ja.md`](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/10-protocol/README_ja.md)

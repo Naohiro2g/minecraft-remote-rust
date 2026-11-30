@@ -37,3 +37,9 @@ handoff-materials/
 .env
 .env.*
 !.env.example
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Python local virtualenv (optional side-by-side comparison)
+.venv/

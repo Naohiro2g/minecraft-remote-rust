@@ -1,0 +1,12 @@
+[package]
+name = "mcremote-starter"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "McRemote Rust starter: environment separation, catalog sync, and dual Python/Rust building styles"
+
+[features]
+constants = []
+
+[dependencies]
+minecraft-remote-client = { path = ".." }

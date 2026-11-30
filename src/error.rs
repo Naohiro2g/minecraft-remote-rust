@@ -173,6 +173,11 @@ pub enum Error {
         /// Configuration validation message.
         message: String,
     },
+    /// Catalog validation, cache, or projection failed.
+    Catalog {
+        /// Human-readable catalog failure detail.
+        message: String,
+    },
 }
 
 impl Error {
@@ -232,6 +237,7 @@ impl fmt::Display for Error {
             Self::CredentialStore { cause } => write!(f, "credential store error: {cause}"),
             Self::ProtocolViolation { message } => write!(f, "protocol violation: {message}"),
             Self::InvalidConfig { message } => write!(f, "invalid configuration: {message}"),
+            Self::Catalog { message } => write!(f, "catalog error: {message}"),
         }
     }
 }

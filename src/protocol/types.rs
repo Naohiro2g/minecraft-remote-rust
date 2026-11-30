@@ -360,6 +360,12 @@ pub fn flush_request(id: u64) -> JsonRpcRequest<Value> {
     JsonRpcRequest::new(id, "connection.flush", json!([]))
 }
 
+/// Builds a `catalog.get` JSON-RPC request (`wire` §7.2.1).
+#[must_use]
+pub fn catalog_get_request(id: u64) -> JsonRpcRequest<Value> {
+    JsonRpcRequest::new(id, "catalog.get", json!([]))
+}
+
 impl Serialize for Secret {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.expose())

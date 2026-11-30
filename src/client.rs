@@ -11,6 +11,7 @@ use crate::auth::{
     CredentialKey, CredentialStore, CredentialType, NoopCredentialStore, PairingPrompt, Secret,
 };
 use crate::block::{BlockSpec, BlockValue};
+use crate::catalog::{CachedCatalog, Catalog, CatalogCache, CatalogSource};
 use crate::error::{Error, NotSentCause};
 use crate::protocol::framing::{LineFramer, encode_json_line};
 use crate::protocol::jsonrpc::{
@@ -19,10 +20,10 @@ use crate::protocol::jsonrpc::{
 };
 use crate::protocol::types::{
     AuthWireParams, BuildContext, BuildSpec, ClientInfo, HelloParams, HelloResult, PairBeginParams,
-    PairBeginResult, PairPollParams, PairPollResult, ServerIdentity, flush_request,
-    get_block_request, get_blocks_request, post_to_chat_request, set_block_notification,
-    set_block_request, set_blocks_notification, set_blocks_request, set_dimension_request,
-    set_origin_request,
+    PairBeginResult, PairPollParams, PairPollResult, ServerIdentity, catalog_get_request,
+    flush_request, get_block_request, get_blocks_request, post_to_chat_request,
+    set_block_notification, set_block_request, set_blocks_notification, set_blocks_request,
+    set_dimension_request, set_origin_request,
 };
 use crate::transport::{
     Clock, SystemClock, TcpKeepaliveConfig, TcpTransportConnector, TransportConnector,
@@ -559,6 +560,14 @@ impl Connection {
         let outcome = {
             let mut guard = self.state.lock().map_err(|_| Error::Closed)?;
             while matches!(guard.waiters.get(&id), Some(WaiterState::Pending)) {
+                if !guard.is_open {
+                    let (next_guard, _) = self
+                        .condvar
+                        .wait_timeout(guard, Duration::from_millis(10))
+                        .map_err(|_| Error::Closed)?;
+                    guard = next_guard;
+                    continue;
+                }
                 let now_ms = self.clock.now_millis();
                 let elapsed = now_ms.saturating_sub(guard.last_receive_ms);
                 let eff = guard.effective_timeout_ms(self.default_timeout_ms);
@@ -567,7 +576,7 @@ impl Connection {
                     self.fail_all_pending("receive idle timeout", true);
                     let _ = self.writer.close();
                     guard = self.state.lock().map_err(|_| Error::Closed)?;
-                    break;
+                    continue;
                 }
 
                 let remaining = Duration::from_millis(eff - elapsed);
@@ -655,33 +664,40 @@ impl Connection {
             guard.is_open = false;
             guard.pending_timeouts_ms.clear();
             let pending = guard.correlator.drain_pending_as_unknown();
-            let mut out = Vec::with_capacity(pending.len());
-            for id in pending {
-                let err = Error::CompletionUnknown {
-                    id: Some(id),
-                    cause: cause.to_owned(),
-                };
-                guard.waiters.insert(id, WaiterState::Failed(err.clone()));
-                out.push((id, err));
-            }
-            self.condvar.notify_all();
+            let out: Vec<(u64, Error)> = pending
+                .into_iter()
+                .map(|id| {
+                    (
+                        id,
+                        Error::CompletionUnknown {
+                            id: Some(id),
+                            cause: cause.to_owned(),
+                        },
+                    )
+                })
+                .collect();
             (was_open, out)
         };
 
-        if let Some(cb) = &self.on_local_failure {
-            for (id, err) in &failures {
-                cb(*id, err);
-            }
-        }
-        if emit_disconnect
-            && was_open
-            && let Some(ev) = &self.on_event
-        {
-            ev(ClientEvent::Disconnected {
-                epoch: self.epoch,
-                cause: cause.to_owned(),
-            });
-        }
+        publish_pending_failures(
+            &self.state,
+            &self.condvar,
+            self.on_local_failure.as_ref(),
+            if emit_disconnect && was_open {
+                self.on_event.as_ref().map(|ev| {
+                    (
+                        ev,
+                        ClientEvent::Disconnected {
+                            epoch: self.epoch,
+                            cause: cause.to_owned(),
+                        },
+                    )
+                })
+            } else {
+                None
+            },
+            failures,
+        );
     }
 
     fn close(&self) {
@@ -693,24 +709,27 @@ impl Connection {
             guard.is_open = false;
             guard.pending_timeouts_ms.clear();
             let pending = guard.correlator.drain_pending_as_unknown();
-            let mut out = Vec::with_capacity(pending.len());
-            for id in pending {
-                let err = Error::CompletionUnknown {
-                    id: Some(id),
-                    cause: "connection closed by client".to_owned(),
-                };
-                guard.waiters.insert(id, WaiterState::Failed(err.clone()));
-                out.push((id, err));
-            }
-            self.condvar.notify_all();
-            out
+            pending
+                .into_iter()
+                .map(|id| {
+                    (
+                        id,
+                        Error::CompletionUnknown {
+                            id: Some(id),
+                            cause: "connection closed by client".to_owned(),
+                        },
+                    )
+                })
+                .collect::<Vec<_>>()
         };
 
-        if let Some(cb) = &self.on_local_failure {
-            for (id, err) in &failures {
-                cb(*id, err);
-            }
-        }
+        publish_pending_failures(
+            &self.state,
+            &self.condvar,
+            self.on_local_failure.as_ref(),
+            None,
+            failures,
+        );
 
         let _ = self.writer.close();
         if let Ok(mut handle_guard) = self.reader_thread.lock()
@@ -719,6 +738,32 @@ impl Connection {
         {
             let _ = handle.join();
         }
+    }
+}
+
+fn publish_pending_failures(
+    state: &Mutex<ConnectionState>,
+    condvar: &Condvar,
+    on_local_failure: Option<&LocalFailureHandler>,
+    disconnect_event: Option<(&EventHandler, ClientEvent)>,
+    failures: Vec<(u64, Error)>,
+) {
+    if let Some(cb) = on_local_failure {
+        for (id, err) in &failures {
+            cb(*id, err);
+        }
+    }
+    if let Some((ev, event)) = disconnect_event {
+        ev(event);
+    }
+
+    if let Ok(mut guard) = state.lock() {
+        for (id, err) in failures {
+            guard.waiters.insert(id, WaiterState::Failed(err));
+        }
+        condvar.notify_all();
+    } else {
+        condvar.notify_all();
     }
 }
 
@@ -795,30 +840,40 @@ fn run_reader_loop(
             close_cause
         };
         let pending = guard.correlator.drain_pending_as_unknown();
-        let mut out = Vec::with_capacity(pending.len());
-        for id in pending {
-            let err = Error::CompletionUnknown {
-                id: Some(id),
-                cause: effective_cause.clone(),
-            };
-            guard.waiters.insert(id, WaiterState::Failed(err.clone()));
-            out.push((id, err));
-        }
-        condvar.notify_all();
+        let out: Vec<(u64, Error)> = pending
+            .into_iter()
+            .map(|id| {
+                (
+                    id,
+                    Error::CompletionUnknown {
+                        id: Some(id),
+                        cause: effective_cause.clone(),
+                    },
+                )
+            })
+            .collect();
         (was_open && !closed_by_client, effective_cause, out)
     };
 
-    if let Some(cb) = on_local_failure {
-        for (id, err) in &failures {
-            cb(*id, err);
-        }
-    }
-    if should_emit_disconnect && let Some(ev) = on_event {
-        ev(ClientEvent::Disconnected {
-            epoch,
-            cause: effective_cause,
-        });
-    }
+    publish_pending_failures(
+        &state,
+        &condvar,
+        on_local_failure.as_ref(),
+        if should_emit_disconnect {
+            on_event.as_ref().map(|ev| {
+                (
+                    ev,
+                    ClientEvent::Disconnected {
+                        epoch,
+                        cause: effective_cause,
+                    },
+                )
+            })
+        } else {
+            None
+        },
+        failures,
+    );
 }
 
 struct SessionState {
@@ -1412,13 +1467,27 @@ impl Client {
     }
 
     /// Sets a block at `(x, y, z)` in `DEBUG` mode (waits for `result: null` acknowledgement).
-    pub fn set_block(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
+    pub fn set_block(
+        &self,
+        x: i64,
+        y: i64,
+        z: i64,
+        spec: impl Into<BlockSpec>,
+    ) -> Result<(), Error> {
+        let spec = spec.into();
         let req = set_block_request(0, x, y, z, &spec);
         self.send_null_command(&req.method, req.params)
     }
 
     /// Sets a block at `(x, y, z)` in `FAST` mode (JSON-RPC notification without waiting).
-    pub fn set_block_fast(&self, x: i64, y: i64, z: i64, spec: BlockSpec) -> Result<(), Error> {
+    pub fn set_block_fast(
+        &self,
+        x: i64,
+        y: i64,
+        z: i64,
+        spec: impl Into<BlockSpec>,
+    ) -> Result<(), Error> {
+        let spec = spec.into();
         let notif = set_block_notification(x, y, z, &spec);
         self.send_fast_notification(&notif.method, notif.params)
     }
@@ -1443,8 +1512,9 @@ impl Client {
         x2: i64,
         y2: i64,
         z2: i64,
-        spec: BlockSpec,
+        spec: impl Into<BlockSpec>,
     ) -> Result<(), Error> {
+        let spec = spec.into();
         let req = set_blocks_request(0, x1, y1, z1, x2, y2, z2, &spec);
         self.send_null_command(&req.method, req.params)
     }
@@ -1460,8 +1530,9 @@ impl Client {
         x2: i64,
         y2: i64,
         z2: i64,
-        spec: BlockSpec,
+        spec: impl Into<BlockSpec>,
     ) -> Result<(), Error> {
+        let spec = spec.into();
         let notif = set_blocks_notification(x1, y1, z1, x2, y2, z2, &spec);
         self.send_fast_notification(&notif.method, notif.params)
     }
@@ -1488,6 +1559,38 @@ impl Client {
     pub fn post_to_chat(&self, message: &str) -> Result<(), Error> {
         let req = post_to_chat_request(0, message);
         self.send_null_command(&req.method, req.params)
+    }
+
+    /// Fetches and validates the live server block/entity/particle registry via `catalog.get`.
+    pub fn get_catalog(&self) -> Result<Catalog, Error> {
+        let expected_hash = self.hello().catalog_hash;
+        let req = catalog_get_request(0);
+        let result = self.send_raw_request(&req.method, req.params)?;
+        Catalog::from_wire_value(result, expected_hash.as_deref())
+    }
+
+    /// Resolves the live server catalog using `cache`, fetching over the wire on a miss
+    /// (or whenever `force_refresh` is `true`) and persisting valid results to disk.
+    pub fn get_catalog_cached(
+        &self,
+        cache: &CatalogCache,
+        force_refresh: bool,
+    ) -> Result<CachedCatalog, Error> {
+        let advertised_hash = self.hello().catalog_hash.ok_or_else(|| Error::Catalog {
+            message: "server hello did not advertise a catalogHash".to_owned(),
+        })?;
+        if !force_refresh && let Some(catalog) = cache.load(&advertised_hash) {
+            return Ok(CachedCatalog {
+                catalog,
+                source: CatalogSource::Cache,
+            });
+        }
+        let catalog = self.get_catalog()?;
+        cache.save(&catalog)?;
+        Ok(CachedCatalog {
+            catalog,
+            source: CatalogSource::Network,
+        })
     }
 
     /// Sends `connection.flush` and returns a [`FlushReport`] describing excluded prior epochs.

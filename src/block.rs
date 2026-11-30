@@ -161,6 +161,30 @@ impl BlockSpec {
     }
 }
 
+impl From<&str> for BlockSpec {
+    fn from(value: &str) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<String> for BlockSpec {
+    fn from(value: String) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<BlockValue> for BlockSpec {
+    fn from(value: BlockValue) -> Self {
+        value.to_spec()
+    }
+}
+
+impl From<&BlockValue> for BlockSpec {
+    fn from(value: &BlockValue) -> Self {
+        value.to_spec()
+    }
+}
+
 /// Output value returned by `world.getBlock` and `world.getBlocks`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
