@@ -1,9 +1,11 @@
+**日本語** | [English](README_en.md)
+
 > [!NOTE]
-> このリポジトリの公開ドキュメントは日本語を正本としています。詳しくは[言語方針](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/LANGUAGE_POLICY.md)をご覧ください。
+> **言語方針の改訂予定（このリポジトリで先行適用）**: 主要ページで英語を対等な入口へ格上げし、併記または英語版（`*_en.md`）への直接リンクを設ける改訂を予定しています。従来の経緯については現行の[言語方針](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/LANGUAGE_POLICY.md)をご覧ください。
 
 # Minecraft Remote for Rust
 
-[マイクラリモコン](https://mc-remote.com/)（Minecraft Remote Protocol）を Rust から使うための一般用途 Client Library（`minecraft-remote-client`）です。
+[マイクラリモコン](https://mc-remote.com/)（Minecraft Remote / mc-remote）のための公式 Rust クライアントライブラリ（`minecraft-remote-client`）です。Rust コードを書いて、最新のマインクラフトや箱庭サーバーの世界を自由にプログラミング・自動建築できます。
 
 ## 現在地
 
@@ -16,7 +18,29 @@
 - crates.io にはまだ公開していません（`publish = false`）。
 - イベント購読やプレイヤー・エンティティ・WebSocket / Bridge 経路などは今後の実装です。
 
-## 使い方（最短例）
+## はじめて試す（`starter/` ＋ Jupyter Notebook）
+
+Rust からマイクラリモコンを初めて試す場合は、接続設定（`src/param.rs`）とサーバー由来の定数（`src/mc_constants.rs`）を建築コードから分離して学べる [`starter/`](starter/README.md) から入るのがおすすめです。
+
+### 1. 接続設定を用意する
+
+```sh
+cd starter
+cp src/param.template.rs src/param.rs   # 既定は Paper (25575)。.NET 箱庭は PORT=25585 へ変更
+```
+
+### 2. Jupyter Notebook で 1 セルずつ動かす（おすすめ）
+
+[`starter/notebooks/playground.ipynb`](starter/notebooks/playground.ipynb) を VS Code（Jupyter 拡張）で開き、右上の「カーネルの選択」から **`Jupyter Kernel...` → `Rust`**（`evcxr_jupyter`）を選んで 1 セルずつ実行します。1 度ペアリングした `mc` を保ったままブロック設置やカタログ補完を対話的に試せます（カーネル導入やブラウザ JupyterLab の起動手順は [`starter/README.md`](starter/README.md)）。
+
+### 3. コマンドから実行する
+
+```sh
+cargo run --bin hello          # 初回接続 & mc_constants.rs を生成（詳細版は hello2）
+cargo run --bin with_constants # 生成された定数補完で建築（Python 移植版 / Rust 流を並記）
+```
+
+## ライブラリとして直接使う（最小コード）
 
 ```rust
 use minecraft_remote_client::{
@@ -41,20 +65,7 @@ fn main() -> Result<(), minecraft_remote_client::Error> {
 }
 ```
 
-## 学習用スターター（別ファイル定数参照・環境分離）
-
-接続設定（`src/param.rs`）とサーバー由来の定数（`src/mc_constants.rs`）を建築コードから分離して試す場合は、独立クレート [`starter/`](starter/README_ja.md) を使ってください（Python からの最短移植スタイルと Rust らしいスタイルの両方を並べています）。
-
-```sh
-cd starter
-cp src/param.template.rs src/param.rs
-cargo run --bin hello          # 接続 & mc_constants.rs を生成
-cargo run --bin with_constants # 生成された定数補完を使って建築
-```
-
-Jupyter Notebook（`evcxr_jupyter`）で 1 セルずつ対話的に試したい場合は [`starter/notebooks/playground.ipynb`](starter/notebooks/playground.ipynb)（手順は [`starter/README_ja.md`](starter/README_ja.md)）を参照してください。
-
-## 作例で試す
+## 開発・検証用の作例（`examples/`）
 
 ルート [`examples/`](examples/) の作例は、接続先のホスト・ポート・座標を環境変数で指定できます（`MCREMOTE_RESTORE=1` で実行前のブロックに戻します）。
 
@@ -92,8 +103,8 @@ cargo test
 
 ## 設計・ドキュメント
 
+- スターター（はじめての方）: [`starter/README.md`](starter/README.md)
 - 最初の縦 slice 設計: [`docs/first-vertical-slice-design_ja.md`](docs/first-vertical-slice-design_ja.md)
-- スターター手順: [`starter/README_ja.md`](starter/README_ja.md)
 - SSOT（[`Naohiro2g/mc-remote-knowledge`](https://github.com/Naohiro2g/mc-remote-knowledge)）:
   - [`21-rust-client/README_ja.md`](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/21-rust-client/README_ja.md)
   - [`10-protocol/README_ja.md`](https://github.com/Naohiro2g/mc-remote-knowledge/blob/main/10-protocol/README_ja.md)
