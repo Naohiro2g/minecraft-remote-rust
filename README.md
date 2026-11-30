@@ -42,6 +42,16 @@ cargo run --bin with_constants # 生成された定数補完で建築（Python �
 
 ## ライブラリとして直接使う（最小コード）
 
+`crates.io` への公開前でも、別の Rust プロジェクトや Bevy アプリから GitHub 経由で直接利用できます（`Cargo.toml`）。Jupyter（`evcxr_jupyter`）では `:dep minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust" }` の 1 行で読み込めます。
+
+```toml
+[dependencies]
+# crates.io 公開前は GitHub から直接参照できます（rev = "<commit-sha>" で固定も可）
+minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
+# 手元に clone 済みの場合はローカルパス指定も可能です
+# minecraft-remote-client = { path = "../minecraft-remote-rust" }
+```
+
 ```rust
 use minecraft_remote_client::{
     BlockSpec, Client, ClientConfig, MemoryCredentialStore, PairingPrompt,

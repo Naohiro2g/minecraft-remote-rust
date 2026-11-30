@@ -42,6 +42,16 @@ cargo run --bin with_constants # Build using generated constant completion (Pyth
 
 ## Direct Library Usage (Minimal Example)
 
+Even before publishing to `crates.io`, you can use this library from any Rust or Bevy project via GitHub in `Cargo.toml` (or in Jupyter `evcxr_jupyter` with `:dep minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust" }`).
+
+```toml
+[dependencies]
+# Before crates.io publication, depend directly on GitHub (or pin with `rev = "<commit-sha>"`)
+minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
+# If you already cloned the repo locally, a path dependency works too:
+# minecraft-remote-client = { path = "../minecraft-remote-rust" }
+```
+
 ```rust
 use minecraft_remote_client::{
     BlockSpec, Client, ClientConfig, MemoryCredentialStore, PairingPrompt,
