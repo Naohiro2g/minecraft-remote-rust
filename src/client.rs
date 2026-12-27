@@ -86,6 +86,7 @@ pub struct FlushReport {
 
 /// Lifecycle and state-change notifications emitted by [`Client`].
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum ClientEvent {
     /// Underlying connection closed due to peer EOF, socket error, liveness loss, or idle timeout.
     Disconnected {

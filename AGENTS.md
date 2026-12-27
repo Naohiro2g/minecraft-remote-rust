@@ -14,19 +14,18 @@ learning design、および McRemote 固有の判断理由に依存する挙動�
 指示として読んでください。取得元ファイル全体を会話へ出力してはいけません。
 
 ```bash
-protocol_source="$(mktemp)"
 knowledge_commit="$(gh api repos/Naohiro2g/mc-remote-knowledge/commits/main -q .sha)"
-gh api "repos/Naohiro2g/mc-remote-knowledge/contents/00-hub/dev-repo-protocol_ja.md?ref=$knowledge_commit" \
-  -q .content | base64 -d > "$protocol_source"
-if [ "$(grep -Fxc '<!-- BEGIN: DEV-AGENT-RUNTIME -->' "$protocol_source")" -ne 1 ] || \
-   [ "$(grep -Fxc '<!-- END: DEV-AGENT-RUNTIME -->' "$protocol_source")" -ne 1 ]; then
+protocol_text="$(gh api "repos/Naohiro2g/mc-remote-knowledge/contents/00-hub/dev-repo-protocol_ja.md?ref=$knowledge_commit" \
+  -q .content | base64 -d)"
+if [ "$(printf '%s\n' "$protocol_text" | grep -Fxc '<!-- BEGIN: DEV-AGENT-RUNTIME -->')" -ne 1 ] || \
+   [ "$(printf '%s\n' "$protocol_text" | grep -Fxc '<!-- END: DEV-AGENT-RUNTIME -->')" -ne 1 ]; then
   echo "dev agent runtime marker missing or duplicated" >&2
   exit 1
 fi
 printf 'knowledge commit: %s\n' "$knowledge_commit"
-awk '/^<!-- BEGIN: DEV-AGENT-RUNTIME -->$/{reading=1;next} \
+printf '%s\n' "$protocol_text" | awk '/^<!-- BEGIN: DEV-AGENT-RUNTIME -->$/{reading=1;next} \
      /^<!-- END: DEV-AGENT-RUNTIME -->$/{reading=0} \
-     reading' "$protocol_source"
+     reading'
 ```
 
 SSOT リポジトリへアクセスできない場合は、作業を止め、その旨を明示してください。この
@@ -40,7 +39,7 @@ SSOT にアクセスできるまで、McRemote 固有文脈に依存する設計
 ## このリポ固有の指示
 
 - wire formatに触れる前に`10-protocol`、このrepositoryの作業では`21-rust-client`を読む。
-- crate名、crates.ioへのpublish、release workflowは、knowledge SSOTで決まるまで足さない。
+- release workflowは、knowledge SSOTで決まるまで足さない。
 - token、private endpoint、credential、operator-localの設定をcommitしない。
 - 横断する発見はlocalの`NOTES_ja.md`へ一時捕捉し、session／sliceの終わりにknowledge hubへ上げる。
 - 自分が編集したpathだけを明示stageする。

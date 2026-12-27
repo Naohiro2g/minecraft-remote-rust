@@ -13,7 +13,8 @@ mod mc_constants;
 
 use std::error::Error as StdError;
 
-use mc_constants::{block, world_info};
+use mc_constants::block;
+use mc_constants::world_info::OVERWORLD as ow;
 use mcremote_starter::connect;
 use minecraft_remote_client::{BlockSpec, Client, Error};
 
@@ -61,7 +62,7 @@ fn build_idiomatic_rust(mc: &Client, y_base: i64) -> Result<(), Error> {
 
 fn main() -> Result<(), Box<dyn StdError>> {
     let mc = connect()?;
-    let y_base = world_info::Y_SEA.unwrap_or(62) + 5;
+    let y_base = ow::Y_SEA.unwrap_or(62) + 5;
 
     build_like_python(&mc, y_base)?;
     build_idiomatic_rust(&mc, y_base)?;

@@ -1,11 +1,22 @@
 [package]
 name = "minecraft-remote-client"
-version = "0.1.0"
+version = "2400.4.0"
 edition = "2024"
-description = "Official Rust client library for Minecraft Remote (mc-remote)"
-license = "MIT"
+description = "Rust Client Library for Minecraft Remote (mc-remote)"
+readme = "README.md"
+homepage = "https://mc-remote.com/"
+documentation = "https://docs.rs/minecraft-remote-client"
 repository = "https://github.com/Naohiro2g/minecraft-remote-rust"
-publish = false
+license = "MIT"
+keywords = ["minecraft", "mc-remote", "json-rpc", "client", "sandbox"]
+categories = ["api-bindings", "network-programming"]
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "src/**/*.rs",
+    "examples/**/*.rs",
+]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

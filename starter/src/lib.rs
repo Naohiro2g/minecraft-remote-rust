@@ -64,21 +64,40 @@ pub fn connect() -> Result<Client, Box<dyn StdError>> {
     client
         .set_dimension(param::DIMENSION)
         .map_err(|err| format_error(&err))?;
-    client
+    let ctx = client
         .set_origin(ox, oy, oz)
         .map_err(|err| format_error(&err))?;
+    println!(
+        "Connected: dimension={}, build_origin={:?}",
+        ctx.dimension, ctx.origin
+    );
 
     Ok(client)
 }
 
-/// Returns `hello.world_constants.y_sea` (falling back to `62` when omitted by the server).
+/// Returns sea level block Y for `hello.dimension` from `dimension_constants`
+/// (falling back to `world_constants.y_sea`, then `62`).
 #[must_use]
 pub fn y_sea(mc: &Client) -> i64 {
-    mc.hello()
-        .world_constants
-        .as_ref()
-        .and_then(|wc| wc.y_sea)
+    let hello = mc.hello();
+    hello
+        .effective_dimension_constants()
+        .get(&hello.dimension)
+        .and_then(|dc| dc.y_sea)
+        .or_else(|| hello.world_constants.as_ref().and_then(|wc| wc.y_sea))
         .unwrap_or(62)
+}
+
+/// Returns the standing ground air Y coordinate for `hello.dimension` from
+/// `dimension_constants` (falling back to `y_sea(mc) + 1`).
+#[must_use]
+pub fn y_ground(mc: &Client) -> i64 {
+    let hello = mc.hello();
+    hello
+        .effective_dimension_constants()
+        .get(&hello.dimension)
+        .and_then(|dc| dc.y_ground)
+        .unwrap_or_else(|| y_sea(mc) + 1)
 }
 
 /// Fetches or loads the server catalog from PC-global cache and generates `starter/src/mc_constants.rs`.
@@ -103,11 +122,12 @@ pub fn sync_constants(mc: &Client) -> Result<(), Box<dyn StdError>> {
     );
 
     let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let dim_constants = hello.effective_dimension_constants();
     let res = write_rust_constants(
         &src_dir,
         &cached.catalog,
         Some(&hello.mc_version),
-        hello.world_constants.as_ref(),
+        &dim_constants,
     )?;
     println!(
         "{}: {}",

@@ -24,7 +24,7 @@ pub use catalog::{
 };
 pub use client::{Client, ClientConfig, ClientEvent, FlushReport, ReconnectPolicy};
 pub use error::{Error, NotSentCause, ServerError};
-pub use protocol::types::{BuildContext, WorldConstants};
+pub use protocol::types::{BuildContext, DimensionConstants, WorldConstants};
 pub use transport::{
     Clock, SystemClock, TcpKeepaliveConfig, TcpTransportConnector, TransportConnector,
     TransportReader, TransportSplit, TransportWriter,

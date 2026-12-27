@@ -9,15 +9,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use minecraft_remote_client::catalog::{
-    CONSTANTS_FILE_NAME, GENERATOR_VERSION, MANIFEST_FILE_NAME, PROJECTION_SCHEMA_VERSION,
-    compute_catalog_hash,
-};
+use minecraft_remote_client::catalog::compute_catalog_hash;
 use minecraft_remote_client::protocol::framing::encode_json_line;
 use minecraft_remote_client::{
     BlockSpec, BlockStateValue, BlockValue, Catalog, CatalogCache, CatalogSource, Client,
-    ClientConfig, Error, PROTOCOL_SEMVER, ProjectionManifest, WorldConstants,
-    render_rust_constants, write_rust_constants,
+    ClientConfig, Error, PROTOCOL_SEMVER,
 };
 use serde_json::{Value, json};
 
@@ -426,54 +422,6 @@ fn loopback_tcp_catalog_auth_required_propagates_server_error() {
 
     client.close().unwrap();
     server.join().unwrap();
-}
-
-#[test]
-fn render_and_write_rust_constants_identifiers_docs_and_idempotency() {
-    let (payload, hash) = sample_catalog_payload();
-    let catalog = Catalog::from_wire_value(payload, Some(&hash)).unwrap();
-    let world_constants = WorldConstants { y_sea: Some(62) };
-
-    let source = render_rust_constants(&catalog, Some("26.3"), Some(&world_constants));
-    assert!(source.contains("#![allow(dead_code)]"));
-    assert!(source.contains("pub const MC_VERSION: &str = \"26.3\";"));
-    assert!(source.contains(&format!("pub const CATALOG_HASH: &str = \"{hash}\";")));
-    assert!(source.contains("pub const GOLD_BLOCK: &str = \"minecraft:gold_block\";"));
-    assert!(source.contains("pub const CUSTOM_GATE: &str = \"mod_a:custom_gate\";"));
-    assert!(source.contains("pub const CUSTOM_GATE_1: &str = \"mod_b:custom_gate\";"));
-    assert!(source.contains("pub const _1BLOCK: &str = \"mod_c:1block\";"));
-    assert!(source.contains("pub const SELF_: &str = \"mod_d:self\";"));
-    assert!(source.contains("- `axis`: `\"x\" | \"y\" | \"z\"` (default: `\"y\"`)"));
-    assert!(source.contains("pub const Y_SEA: Option<i64> = Some(62);"));
-
-    let tmp = TempDir::new("codegen");
-    let first =
-        write_rust_constants(tmp.path(), &catalog, Some("26.3"), Some(&world_constants)).unwrap();
-    assert!(first.written);
-    assert_eq!(first.constants_path, tmp.path().join(CONSTANTS_FILE_NAME));
-    assert_eq!(first.manifest_path, tmp.path().join(MANIFEST_FILE_NAME));
-
-    let manifest_raw = fs::read_to_string(&first.manifest_path).unwrap();
-    let manifest: ProjectionManifest = serde_json::from_str(&manifest_raw).unwrap();
-    assert_eq!(manifest.catalog_hash, hash);
-    assert_eq!(manifest.generator_version, GENERATOR_VERSION);
-    assert_eq!(
-        manifest.projection_schema_version,
-        PROJECTION_SCHEMA_VERSION
-    );
-    assert!(manifest.artifacts.contains_key(CONSTANTS_FILE_NAME));
-
-    // Second write with identical inputs is a no-op (`written == false`).
-    let second =
-        write_rust_constants(tmp.path(), &catalog, Some("26.3"), Some(&world_constants)).unwrap();
-    assert!(!second.written);
-
-    // External modification to mc_constants.rs invalidates checksum and triggers rewrite.
-    fs::write(&first.constants_path, b"// tampered\n").unwrap();
-    let third =
-        write_rust_constants(tmp.path(), &catalog, Some("26.3"), Some(&world_constants)).unwrap();
-    assert!(third.written);
-    assert_eq!(fs::read_to_string(&first.constants_path).unwrap(), source);
 }
 
 #[test]

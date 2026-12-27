@@ -21,16 +21,16 @@ use sha2::{Digest, Sha256};
 
 use crate::block::BlockStateValue;
 use crate::error::Error;
-use crate::protocol::types::WorldConstants;
+use crate::protocol::types::DimensionConstants;
 
 /// Generated Rust constants file name.
 pub const CONSTANTS_FILE_NAME: &str = "mc_constants.rs";
 /// Manifest file name recording provenance and SHA-256 of generated constants.
 pub const MANIFEST_FILE_NAME: &str = "mc_constants.manifest.json";
 /// Generator implementation version folded into `projectionKey`.
-pub const GENERATOR_VERSION: &str = "1";
+pub const GENERATOR_VERSION: &str = "2";
 /// Projection output schema version folded into `projectionKey`.
-pub const PROJECTION_SCHEMA_VERSION: u32 = 1;
+pub const PROJECTION_SCHEMA_VERSION: u32 = 2;
 
 const CATALOG_CATEGORIES: [&str; 3] = ["block", "entity", "particle"];
 
@@ -257,9 +257,12 @@ pub struct ProjectionManifest {
     /// Server `catalogHash` used to generate the projection.
     #[serde(rename = "catalogHash")]
     pub catalog_hash: String,
-    /// Composite hash of `(catalogHash, generatorVersion, projectionSchemaVersion)`.
+    /// Composite hash of `(catalogHash, dimensionConstants, generatorVersion, projectionSchemaVersion)`.
     #[serde(rename = "projectionKey")]
     pub projection_key: String,
+    /// Normalized per-dimension world constants folded into this projection (`2026-12-09-04` ⑥).
+    #[serde(rename = "dimensionConstants", default)]
+    pub dimension_constants: BTreeMap<String, DimensionConstants>,
     /// Generator version string.
     #[serde(rename = "generatorVersion")]
     pub generator_version: String,
@@ -298,11 +301,26 @@ pub fn compute_catalog_hash(body: &Value) -> Result<String, Error> {
     Ok(sha256_hex(&bytes))
 }
 
-/// Computes the 3-tuple `projectionKey` from `catalogHash`, `GENERATOR_VERSION`,
-/// and `PROJECTION_SCHEMA_VERSION`.
-pub fn compute_projection_key(catalog_hash: &str) -> Result<String, Error> {
+fn normalize_dimension_constants(
+    dimension_constants: &BTreeMap<String, DimensionConstants>,
+) -> BTreeMap<String, DimensionConstants> {
+    dimension_constants
+        .iter()
+        .filter(|(k, _)| !k.is_empty())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// Computes the composite `projectionKey` from `catalogHash`, normalized
+/// `dimensionConstants`, `GENERATOR_VERSION`, and `PROJECTION_SCHEMA_VERSION`.
+pub fn compute_projection_key(
+    catalog_hash: &str,
+    dimension_constants: &BTreeMap<String, DimensionConstants>,
+) -> Result<String, Error> {
+    let normalized_dims = normalize_dimension_constants(dimension_constants);
     let payload = serde_json::json!({
         "catalogHash": catalog_hash,
+        "dimensionConstants": normalized_dims,
         "generatorVersion": GENERATOR_VERSION,
         "projectionSchemaVersion": PROJECTION_SCHEMA_VERSION,
     });
@@ -310,21 +328,26 @@ pub fn compute_projection_key(catalog_hash: &str) -> Result<String, Error> {
     Ok(sha256_hex(&bytes))
 }
 
-/// Renders a readable Rust constants file (`mc_constants.rs`) from a validated [`Catalog`].
+/// Renders a readable Rust constants file (`mc_constants.rs`) from a validated [`Catalog`]
+/// and normalized per-dimension world constants.
 ///
 /// The generated module intentionally exposes plain `&'static str` constants paired with
 /// `///` doc comments showing canonical IDs and allowed block states so learners can inspect
 /// server-provided vocabulary directly and rely on `rust-analyzer` completion.
+/// Per `2026-12-09-04` ④, dimension constants are emitted under `dimension::*` and
+/// `world_info::<DIM>::*` without a top-level `world_info::Y_SEA`.
 #[must_use]
 pub fn render_rust_constants(
     catalog: &Catalog,
     mc_version: Option<&str>,
-    world_constants: Option<&WorldConstants>,
+    dimension_constants: &BTreeMap<String, DimensionConstants>,
 ) -> String {
     let version_label = mc_version.unwrap_or("unknown");
+    let normalized_dims = normalize_dimension_constants(dimension_constants);
     let named_blocks = build_named_entries(catalog.blocks.keys());
     let named_entities = build_named_entries(catalog.entities.keys());
     let named_particles = build_named_entries(catalog.particles.keys());
+    let named_dimensions = build_named_entries(normalized_dims.keys());
 
     let mut out = String::with_capacity(64 * 1024);
     out.push_str("// ==========================================================================\n");
@@ -334,10 +357,11 @@ pub fn render_rust_constants(
     let _ = writeln!(out, "//   catalogHash  = {:?}", catalog.catalog_hash);
     let _ = writeln!(
         out,
-        "//   counts       = {}/{}/{} (block/entity/particle)",
+        "//   counts       = {}/{}/{}/{} (block/entity/particle/dimension)",
         named_blocks.len(),
         named_entities.len(),
-        named_particles.len()
+        named_particles.len(),
+        named_dimensions.len()
     );
     out.push_str(
         "// ==========================================================================\n\n",
@@ -363,23 +387,46 @@ pub fn render_rust_constants(
     out.push('\n');
     write_simple_module(&mut out, "particle", &named_particles);
     out.push('\n');
+    write_simple_module(&mut out, "dimension", &named_dimensions);
+    out.push('\n');
 
-    out.push_str("pub mod world_info {\n");
-    match world_constants.and_then(|wc| wc.y_sea) {
-        Some(y_sea) => {
-            out.push_str("    /// Sea level block Y reported by `hello.world_constants.y_sea`.\n");
-            let _ = writeln!(out, "    pub const Y_SEA: Option<i64> = Some({y_sea});");
+    if named_dimensions.is_empty() {
+        out.push_str("pub mod world_info {}\n");
+    } else {
+        out.push_str("#[allow(non_snake_case)]\n");
+        out.push_str("pub mod world_info {\n");
+        for (idx, (dim_ident, full_id)) in named_dimensions.iter().enumerate() {
+            if idx > 0 {
+                out.push('\n');
+            }
+            let dc = normalized_dims.get(full_id).cloned().unwrap_or_default();
+            let _ = writeln!(out, "    /// World constants for `{full_id}`.");
+            let _ = writeln!(out, "    pub mod {dim_ident} {{");
+            write_opt_i64_const(&mut out, "Y_MIN", dc.y_min);
+            write_opt_i64_const(&mut out, "Y_MAX", dc.y_max);
+            write_opt_i64_const(&mut out, "Y_STEVE_MIN", dc.y_steve_min);
+            write_opt_i64_const(&mut out, "Y_STEVE_MAX", dc.y_steve_max);
+            write_opt_i64_const(&mut out, "Y_GROUND", dc.y_ground);
+            write_opt_i64_const(&mut out, "Y_SEA", dc.y_sea);
+            write_opt_i64_const(&mut out, "Y_LAVA", dc.y_lava);
+            write_opt_i64_const(&mut out, "Y_CLOUD", dc.y_cloud);
+            out.push_str("    }\n");
         }
-        None => {
-            out.push_str(
-                "    /// Sea level block Y was not advertised by this server's `hello`.\n",
-            );
-            out.push_str("    pub const Y_SEA: Option<i64> = None;\n");
-        }
+        out.push_str("}\n");
     }
-    out.push_str("}\n");
 
     out
+}
+
+fn write_opt_i64_const(out: &mut String, name: &str, value: Option<i64>) {
+    match value {
+        Some(v) => {
+            let _ = writeln!(out, "        pub const {name}: Option<i64> = Some({v});");
+        }
+        None => {
+            let _ = writeln!(out, "        pub const {name}: Option<i64> = None;");
+        }
+    }
 }
 
 /// Generates `mc_constants.rs` and `mc_constants.manifest.json` in `target_dir` atomically,
@@ -388,7 +435,7 @@ pub fn write_rust_constants(
     target_dir: &Path,
     catalog: &Catalog,
     mc_version: Option<&str>,
-    world_constants: Option<&WorldConstants>,
+    dimension_constants: &BTreeMap<String, DimensionConstants>,
 ) -> Result<ProjectionWriteResult, Error> {
     fs::create_dir_all(target_dir).map_err(|err| Error::Catalog {
         message: format!(
@@ -400,7 +447,8 @@ pub fn write_rust_constants(
     let constants_path = target_dir.join(CONSTANTS_FILE_NAME);
     let manifest_path = target_dir.join(MANIFEST_FILE_NAME);
 
-    let source = render_rust_constants(catalog, mc_version, world_constants);
+    let normalized_dims = normalize_dimension_constants(dimension_constants);
+    let source = render_rust_constants(catalog, mc_version, &normalized_dims);
     let source_bytes = source.as_bytes();
     let source_sha = sha256_hex(source_bytes);
 
@@ -412,7 +460,8 @@ pub fn write_rust_constants(
 
     let expected_manifest = ProjectionManifest {
         catalog_hash: catalog.catalog_hash.clone(),
-        projection_key: compute_projection_key(&catalog.catalog_hash)?,
+        projection_key: compute_projection_key(&catalog.catalog_hash, &normalized_dims)?,
+        dimension_constants: normalized_dims,
         generator_version: GENERATOR_VERSION.to_owned(),
         projection_schema_version: PROJECTION_SCHEMA_VERSION,
         artifacts,
@@ -799,7 +848,9 @@ fn is_projection_current(
 
 fn build_named_entries<'a>(ids: impl Iterator<Item = &'a String>) -> Vec<(String, String)> {
     let mut sorted: Vec<&String> = ids.collect();
-    sorted.sort();
+    sorted.sort_by(|a, b| {
+        (!a.starts_with("minecraft:"), *a).cmp(&(!b.starts_with("minecraft:"), *b))
+    });
     let mut seen = BTreeMap::new();
     sorted
         .into_iter()
@@ -823,7 +874,7 @@ fn to_rust_const_ident(full_id: &str, seen: &mut BTreeMap<String, usize>) -> Str
         ident.insert(0, '_');
     }
 
-    if matches!(ident.as_str(), "SELF" | "SUPER" | "CRATE") {
+    if ident == "_" || matches!(ident.as_str(), "SELF" | "SUPER" | "CRATE") {
         ident.push('_');
     }
 

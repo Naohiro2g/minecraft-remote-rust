@@ -12,10 +12,11 @@ use minecraft_remote_client::{CatalogCache, CatalogSource, write_rust_constants}
 fn main() -> Result<(), Box<dyn StdError>> {
     let mc = connect()?;
     let hello = mc.hello();
-    let y_sea = hello
-        .world_constants
-        .as_ref()
-        .and_then(|wc| wc.y_sea)
+    let dim_constants = hello.effective_dimension_constants();
+    let y_sea = dim_constants
+        .get(&hello.dimension)
+        .and_then(|dc| dc.y_sea)
+        .or_else(|| hello.world_constants.as_ref().and_then(|wc| wc.y_sea))
         .unwrap_or(62);
 
     mc.post_to_chat("Hello, Minecraft from Rust!")
@@ -45,7 +46,7 @@ fn main() -> Result<(), Box<dyn StdError>> {
             &src_dir,
             &cached.catalog,
             Some(&hello.mc_version),
-            hello.world_constants.as_ref(),
+            &dim_constants,
         )
         .map_err(|err| format_error(&err))?;
         println!(
