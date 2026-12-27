@@ -13,11 +13,11 @@
 
 直接 TCP 接続で `hello`・ペアリング・ブロック操作・チャット送信・カタログ取得（`catalog.get`）・`close` まで動作します。
 
-- 対象 protocol は `24.0.0` です。
+- 対応 protocol は `24.1.0`（`dimension_constants` 対応）です。接続時の要求版は `24.0.0` のため、`24.0.0` サーバーへ接続した際も `hello.dimension` 階層で `Y_SEA` のみを合成して後方互換で動作します。
 - 対応メソッド: `world.setBlock`（`DEBUG` / `FAST`）、`world.getBlock`、`world.setBlocks`（`DEBUG` / `FAST`）、`world.getBlocks`、`chat.post`（`post_to_chat`）、`build.setDimension`、`build.setOrigin`、`connection.flush`、`catalog.get`
-- `CatalogCache` で PC グローバルキャッシュ（`$MCREMOTE_CACHE_DIR` → `$XDG_CACHE_HOME/mcremote` → `~/.cache/mcremote`）を Python クライアントと共有し、`write_rust_constants` で `mc_constants.rs` を生成できます。
+- `CatalogCache` で PC グローバルキャッシュ（`$MCREMOTE_CACHE_DIR` → `$XDG_CACHE_HOME/mcremote` → `~/.cache/mcremote`）を Python クライアントと共有し、`write_rust_constants` で `mc_constants.rs`（`block` / `entity` / `particle` / `dimension` と dimension ごとの `world_info::<DIM>::*` 8 定数；直下 `world_info::Y_SEA` なし）を生成できます。`mc_constants.manifest.json` には正規化 `dimensionConstants` を含め、同一 `catalogHash` でもサーバーの世界定数が変われば再生成します。
 - E2 の受信アイドルタイムアウト・TCP keepalive 生存確認・自動再接続に対応しています。
-- crates.io にはまだ公開していません（`publish = false`）。
+- 対象バージョンは `2400.4.0`（`crates.io` 配布名: `minecraft-remote-client`）です。
 - イベント購読やプレイヤー・エンティティ・WebSocket / Bridge 経路などは今後の実装です。
 
 ## はじめて試す（`starter/` ＋ Jupyter Notebook）
@@ -28,8 +28,16 @@ Rust からマイクラリモコンを初めて試す場合は、接続設定（
 
 ```sh
 cd starter
-cp src/param.template.rs src/param.rs   # 既定は Paper (25575)。.NET 箱庭は PORT=25585 へ変更
+cp src/param.template.rs src/param.rs   # 既定は手元の Python箱庭 (127.0.0.1:25525・ペアリング不要)
 ```
+
+主な接続先プリセット（`src/param.rs` でコメント切替）：
+
+- 手元の `Python箱庭`（ペアリング不要・1台完結入門先）: `127.0.0.1:25525`
+- 手元の `.NET箱庭 LAN`: `127.0.0.1:25585`
+- 手元の `Paper＋McRemote`: `127.0.0.1:25575`
+- 公開マイクラ箱庭（最新版）: `sb.mc-remote.com:25575`（仮 LTS: `sb-lts.mc-remote.com:25575`）
+- 公開 `.NET箱庭`（最新版）: `dotnet-sb.mc-remote.com:25585`（仮 LTS: `dotnet-sb-lts.mc-remote.com:25586`）
 
 ### 2. Jupyter Notebook で 1 セルずつ動かす（おすすめ）
 
@@ -44,12 +52,13 @@ cargo run --bin with_constants # 生成された定数補完で建築（Python �
 
 ## ライブラリとして直接使う（最小コード）
 
-`crates.io` への公開前でも、別の Rust プロジェクトや Bevy アプリから GitHub 経由で直接利用できます（`Cargo.toml`）。Jupyter（`evcxr_jupyter`）では `:dep minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust" }` の 1 行で読み込めます。
+別の Rust プロジェクトや Bevy アプリから `crates.io` の `minecraft-remote-client` を直接利用できます（`Cargo.toml`）。Jupyter（`evcxr_jupyter`）では `:dep minecraft-remote-client = "2400.4.0"` の 1 行で読み込めます。
 
 ```toml
 [dependencies]
-# crates.io 公開前は GitHub から直接参照できます（rev = "<commit-sha>" で固定も可）
-minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
+minecraft-remote-client = "2400.4.0"
+# GitHub から直接参照する場合（rev = "<commit-sha>" で固定も可）
+# minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
 # 手元に clone 済みの場合はローカルパス指定も可能です
 # minecraft-remote-client = { path = "../minecraft-remote-rust" }
 ```

@@ -24,24 +24,28 @@ cd starter
 cp src/param.template.rs src/param.rs
 ```
 
-既定はローカル Paper（`127.0.0.1:25575`）です。`src/param.rs` には代表的な接続先がコメント付きで並んでいるので、使いたい行のコメント（`//`）だけを外して切り替えられます（最新の公開サーバー情報は [mc-remote.com](https://mc-remote.com/) を確認してください。コマンド実行時は `MCREMOTE_HOST` / `MCREMOTE_PORT` 環境変数でも上書きできます）。
+既定は手元の `Python箱庭`（`127.0.0.1:25525`、ペアリング不要・1台完結入門先）です。`src/param.rs` には代表的な接続先がコメント付きで並んでいるので、使いたい行のコメント（`//`）だけを外して切り替えられます（最新の公開サーバー情報は [mc-remote.com](https://mc-remote.com/) を確認してください。コマンド実行時は `MCREMOTE_HOST` / `MCREMOTE_PORT` 環境変数でも上書きできます）。
 
 ```rust
-// 1. ローカルの Paper サーバー（既定）
+// 1. 手元の Python箱庭（ペアリング不要・1台完結入門先、既定）
 pub const HOST: &str = "127.0.0.1";
-pub const PORT: u16 = 25575;
+pub const PORT: u16 = 25525;
 
-// 2. ローカルの .NET 箱庭
+// 2. 手元の .NET箱庭 LAN
 // pub const HOST: &str = "127.0.0.1";
 // pub const PORT: u16 = 25585;
 
-// 3. 公式マイクラ箱庭（protocol 24.0.0）
+// 3. 手元の Paper＋McRemote
+// pub const HOST: &str = "127.0.0.1";
+// pub const PORT: u16 = 25575;
+
+// 4. 公開マイクラ箱庭（最新版／仮 LTS: "sb-lts.mc-remote.com", 25575）
 // pub const HOST: &str = "sb.mc-remote.com";
 // pub const PORT: u16 = 25575;
 
-// 4. 公式 .NET 箱庭（protocol 24.0.0）
+// 5. 公開 .NET箱庭（最新版／仮 LTS: "dotnet-sb-lts.mc-remote.com", 25586）
 // pub const HOST: &str = "dotnet-sb.mc-remote.com";
-// pub const PORT: u16 = 25586;
+// pub const PORT: u16 = 25585;
 ```
 
 ---
@@ -94,7 +98,7 @@ cargo run --bin hello
 > [!TIP]
 > [`src/bin/hello.rs`](src/bin/hello.rs) は `y_sea` や `sync_constants` を `starter` ライブラリへ切り出した最短版です。`catalog.get`・PC グローバルキャッシュ・`mc_constants.rs` 生成を 1 ファイル内で展開して読みたい場合は [`src/bin/hello2.rs`](src/bin/hello2.rs)（`cargo run --bin hello2`）を見比べてください。
 
-初回は表示された `/mcremote pair NNN-NNN` を Minecraft / 箱庭のチャットで実行します。成功するとチャット送信と `sea_lantern` 設置に続き、`src/mc_constants.rs` と `src/mc_constants.manifest.json` が生成されます。
+`Python箱庭`（`127.0.0.1:25525`）ではペアリング不要です。`Paper＋McRemote` や `.NET箱庭` への初回接続時は、表示された `/mcremote pair NNN-NNN` を Minecraft / 箱庭のチャットで実行します。成功するとチャット送信と `sea_lantern` 設置に続き、`src/mc_constants.rs`（`block`・`entity`・`particle`・`dimension`・`world_info::<DIM>` の 8 定数）と `src/mc_constants.manifest.json` が生成されます。
 
 ### 2. 定数補完を使って建築する（Python 移植スタイル / Rust 流）
 

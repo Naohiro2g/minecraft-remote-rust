@@ -81,11 +81,12 @@ fn run() -> Result<(), String> {
     );
 
     if let Some(dir) = out_dir {
+        let dim_constants = hello.effective_dimension_constants();
         let written = write_rust_constants(
             &dir,
             &cached.catalog,
             Some(&hello.mc_version),
-            hello.world_constants.as_ref(),
+            &dim_constants,
         )
         .map_err(|err| format_client_error(&err))?;
         let action = if written.written {

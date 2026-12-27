@@ -1,5 +1,7 @@
 //! Wire DTOs and request builders for `hello`, `auth.*`, `world.*`, and `connection.flush`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -141,12 +143,105 @@ pub struct Permissions {
     pub build_range: i64,
 }
 
+fn parse_lenient_opt_i64(value: &Value) -> Option<i64> {
+    let Value::Number(num) = value else {
+        return None;
+    };
+    if let Some(i) = num.as_i64() {
+        return Some(i);
+    }
+    if let Some(u) = num.as_u64() {
+        return i64::try_from(u).ok();
+    }
+    let f = num.as_f64()?;
+    if f.is_finite() && f.fract() == 0.0 && f >= i64::MIN as f64 && f < 9_223_372_036_854_775_808.0
+    {
+        Some(f as i64)
+    } else {
+        None
+    }
+}
+
+fn deserialize_opt_i64_lenient<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<Value>::deserialize(deserializer)?;
+    Ok(val.as_ref().and_then(parse_lenient_opt_i64))
+}
+
+fn parse_dimension_constants_obj(obj: &serde_json::Map<String, Value>) -> DimensionConstants {
+    DimensionConstants {
+        y_min: obj.get("y_min").and_then(parse_lenient_opt_i64),
+        y_max: obj.get("y_max").and_then(parse_lenient_opt_i64),
+        y_steve_min: obj.get("y_steve_min").and_then(parse_lenient_opt_i64),
+        y_steve_max: obj.get("y_steve_max").and_then(parse_lenient_opt_i64),
+        y_ground: obj.get("y_ground").and_then(parse_lenient_opt_i64),
+        y_sea: obj.get("y_sea").and_then(parse_lenient_opt_i64),
+        y_lava: obj.get("y_lava").and_then(parse_lenient_opt_i64),
+        y_cloud: obj.get("y_cloud").and_then(parse_lenient_opt_i64),
+    }
+}
+
+fn deserialize_dimension_constants_map<'de, D>(
+    deserializer: D,
+) -> Result<Option<BTreeMap<String, DimensionConstants>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Some(Value::Object(map)) = Option::<Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let mut out = BTreeMap::new();
+    for (dim_key, entry) in map {
+        if dim_key.is_empty() {
+            continue;
+        }
+        let parsed = entry
+            .as_object()
+            .map(parse_dimension_constants_obj)
+            .unwrap_or_default();
+        out.insert(dim_key, parsed);
+    }
+    Ok(Some(out))
+}
+
 /// World informational constants returned in `hello.result.world_constants`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldConstants {
     /// Sea level block Y coordinate (`world.getSeaLevel() - 1`), if known.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
     pub y_sea: Option<i64>,
+}
+
+/// Per-dimension world height and terrain constants returned in
+/// `hello.result.dimension_constants` (`protocol >= 24.1.0`, `2026-12-09-04`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DimensionConstants {
+    /// Minimum buildable block Y coordinate (`getMinHeight()`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_min: Option<i64>,
+    /// Maximum buildable block Y coordinate (`getMaxHeight() - 1`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_max: Option<i64>,
+    /// Minimum player foot Y coordinate (`y_min`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_steve_min: Option<i64>,
+    /// Maximum player foot Y coordinate (`y_max + 1`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_steve_max: Option<i64>,
+    /// Standing ground air Y coordinate (e.g., `63` in modern Overworld).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_ground: Option<i64>,
+    /// Topmost sea water block Y coordinate (e.g., `62` in modern Overworld).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_sea: Option<i64>,
+    /// Lava sea block Y coordinate (e.g., `31` in the Nether).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_lava: Option<i64>,
+    /// Cloud base Y coordinate (e.g., `192` in modern Overworld).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_lenient")]
+    pub y_cloud: Option<i64>,
 }
 
 /// `hello` response `result` object (`wire-format-design_ja.md` §6.2).
@@ -164,6 +259,13 @@ pub struct HelloResult {
     /// World informational constants bucket.
     #[serde(default)]
     pub world_constants: Option<WorldConstants>,
+    /// Per-dimension world informational constants keyed by canonical `DimensionKey` (`protocol >= 24.1.0`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_dimension_constants_map"
+    )]
+    pub dimension_constants: Option<BTreeMap<String, DimensionConstants>>,
     /// Server-assigned connection session identifier.
     #[serde(default)]
     pub session: Option<String>,
@@ -180,6 +282,39 @@ pub struct HelloResult {
     /// Optional server identity (omitted by pre-2400 McRemote servers).
     #[serde(default)]
     pub server: Option<ServerIdentity>,
+}
+
+impl HelloResult {
+    /// Returns normalized per-dimension world constants for constant projection and manifest hashing.
+    ///
+    /// When the server provides `dimension_constants` with at least one non-empty dimension key
+    /// (`protocol >= 24.1.0`), returns that filtered map. Otherwise (`protocol 24.0.0` fallback),
+    /// synthesizes a single entry for `self.dimension` carrying only `y_sea` from `world_constants`.
+    #[must_use]
+    pub fn effective_dimension_constants(&self) -> BTreeMap<String, DimensionConstants> {
+        if let Some(map) = &self.dimension_constants {
+            let filtered: BTreeMap<String, DimensionConstants> = map
+                .iter()
+                .filter(|(k, _)| !k.is_empty())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if !filtered.is_empty() {
+                return filtered;
+            }
+        }
+
+        let mut out = BTreeMap::new();
+        if !self.dimension.is_empty() {
+            out.insert(
+                self.dimension.clone(),
+                DimensionConstants {
+                    y_sea: self.world_constants.as_ref().and_then(|wc| wc.y_sea),
+                    ..DimensionConstants::default()
+                },
+            );
+        }
+        out
+    }
 }
 
 /// `auth.pairBegin` request `params`.

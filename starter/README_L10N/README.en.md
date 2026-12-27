@@ -23,24 +23,28 @@ cd starter
 cp src/param.template.rs src/param.rs
 ```
 
-The template defaults to local Paper (`127.0.0.1:25575`) and includes commented-out presets in `src/param.rs` so you can switch targets just by commenting/uncommenting with `//` (check [mc-remote.com](https://mc-remote.com/) for the latest public endpoints; CLI runs can also override via `MCREMOTE_HOST` / `MCREMOTE_PORT`).
+The template defaults to the Local Python Sandbox (`127.0.0.1:25525`, no pairing required, single-machine intro target) and includes commented-out presets in `src/param.rs` so you can switch targets just by commenting/uncommenting with `//` (check [mc-remote.com](https://mc-remote.com/) for the latest public endpoints; CLI runs can also override via `MCREMOTE_HOST` / `MCREMOTE_PORT`).
 
 ```rust
-// 1. Local Paper server (default)
+// 1. Local Python Sandbox (no pairing required, single-machine intro target, default)
 pub const HOST: &str = "127.0.0.1";
-pub const PORT: u16 = 25575;
+pub const PORT: u16 = 25525;
 
-// 2. Local .NET Sandbox
+// 2. Local .NET Sandbox LAN
 // pub const HOST: &str = "127.0.0.1";
 // pub const PORT: u16 = 25585;
 
-// 3. Public Minecraft Sandbox (protocol 24.0.0)
+// 3. Local Paper + McRemote
+// pub const HOST: &str = "127.0.0.1";
+// pub const PORT: u16 = 25575;
+
+// 4. Public Minecraft Sandbox (Latest; provisional LTS: "sb-lts.mc-remote.com", 25575)
 // pub const HOST: &str = "sb.mc-remote.com";
 // pub const PORT: u16 = 25575;
 
-// 4. Public .NET Sandbox (protocol 24.0.0)
+// 5. Public .NET Sandbox (Latest; provisional LTS: "dotnet-sb-lts.mc-remote.com", 25586)
 // pub const HOST: &str = "dotnet-sb.mc-remote.com";
-// pub const PORT: u16 = 25586;
+// pub const PORT: u16 = 25585;
 ```
 
 ---
@@ -93,7 +97,7 @@ cargo run --bin hello
 > [!TIP]
 > [`src/bin/hello.rs`](../src/bin/hello.rs) is the minimal version delegating `y_sea` and `sync_constants` to `starter/src/lib.rs`. See [`src/bin/hello2.rs`](../src/bin/hello2.rs) (`cargo run --bin hello2`) if you want to read the full cache/codegen flow expanded in one file.
 
-On first run, execute the printed `/mcremote pair NNN-NNN` command in Minecraft or Sandbox chat. Once connected, it posts a chat message, places a `sea_lantern`, and writes `src/mc_constants.rs` + `src/mc_constants.manifest.json`.
+No pairing is needed for the Local Python Sandbox (`127.0.0.1:25525`). On first connection to Paper + McRemote or a .NET Sandbox, execute the printed `/mcremote pair NNN-NNN` command in Minecraft or Sandbox chat. Once connected, it posts a chat message, places a `sea_lantern`, and writes `src/mc_constants.rs` (`block`, `entity`, `particle`, `dimension`, and per-dimension `world_info::<DIM>` with 8 constants) + `src/mc_constants.manifest.json`.
 
 ### 2. Build With Generated Constant Completion (Python-Port & Idiomatic Rust)
 

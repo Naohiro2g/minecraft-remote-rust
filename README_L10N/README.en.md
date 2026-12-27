@@ -12,11 +12,11 @@ The official Rust Client Library (`minecraft-remote-client`) for [mc-remote](htt
 
 Direct TCP transport works end-to-end through `hello`, pairing, block operations, chat posting, catalog retrieval (`catalog.get`), and `close`.
 
-- **Target protocol**: `24.0.0`
+- **Target protocol**: `24.1.0` (`dimension_constants` support). Handshake requests `24.0.0`, so connections to `24.0.0` servers remain backward-compatible by synthesizing only `Y_SEA` under the `hello.dimension` namespace.
 - **Supported methods**: `world.setBlock` (`DEBUG` / `FAST`), `world.getBlock`, `world.setBlocks` (`DEBUG` / `FAST`), `world.getBlocks`, `chat.post` (`post_to_chat`), `build.setDimension`, `build.setOrigin`, `connection.flush`, `catalog.get`
-- **Catalog cache & codegen**: `CatalogCache` shares the PC-global cache (`$MCREMOTE_CACHE_DIR` -> `$XDG_CACHE_HOME/mcremote` -> `~/.cache/mcremote`) with the Python Client, and `write_rust_constants` generates `mc_constants.rs` from the live server registry.
+- **Catalog cache & codegen**: `CatalogCache` shares the PC-global cache (`$MCREMOTE_CACHE_DIR` -> `$XDG_CACHE_HOME/mcremote` -> `~/.cache/mcremote`) with the Python Client, and `write_rust_constants` generates `mc_constants.rs` (`block` / `entity` / `particle` / `dimension` and per-dimension `world_info::<DIM>::*` with all 8 constants; no top-level `world_info::Y_SEA`). `mc_constants.manifest.json` includes normalized `dimensionConstants`, so projections regenerate when server world constants change even under the same `catalogHash`.
 - **Liveness & recovery**: Supports E2 receive-idle timeouts, TCP keepalive checks, and single-flight automatic reconnection.
-- **Not yet published on crates.io**: `publish = false`.
+- **Target version**: `2400.4.0` (crate name: `minecraft-remote-client` on `crates.io`).
 - **Upcoming**: Event subscriptions, player/entity APIs, and WebSocket/Bridge transport.
 
 ## Getting Started (`starter/` + Jupyter Notebook)
@@ -27,8 +27,16 @@ If you are trying mc-remote from Rust for the first time, start with [`starter/`
 
 ```sh
 cd starter
-cp src/param.template.rs src/param.rs   # Defaults to Paper (25575); set PORT=25585 for the .NET Sandbox
+cp src/param.template.rs src/param.rs   # Defaults to Local Python Sandbox (127.0.0.1:25525, no pairing required)
 ```
+
+Included connection presets (comment/uncomment in `src/param.rs`):
+
+- Local Python Sandbox (no pairing required, single-machine intro target): `127.0.0.1:25525`
+- Local .NET Sandbox LAN: `127.0.0.1:25585`
+- Local Paper + McRemote: `127.0.0.1:25575`
+- Public Minecraft Sandbox (Latest): `sb.mc-remote.com:25575` (provisional LTS: `sb-lts.mc-remote.com:25575`)
+- Public .NET Sandbox (Latest): `dotnet-sb.mc-remote.com:25585` (provisional LTS: `dotnet-sb-lts.mc-remote.com:25586`)
 
 ### 2. Run Cell-by-Cell in a Jupyter Notebook (Recommended)
 
@@ -43,12 +51,13 @@ cargo run --bin with_constants # Build using generated constant completion (Pyth
 
 ## Direct Library Usage (Minimal Example)
 
-Even before publishing to `crates.io`, you can use this library from any Rust or Bevy project via GitHub in `Cargo.toml` (or in Jupyter `evcxr_jupyter` with `:dep minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust" }`).
+Use `minecraft-remote-client` from `crates.io` in any Rust or Bevy project via `Cargo.toml` (or in Jupyter `evcxr_jupyter` with `:dep minecraft-remote-client = "2400.4.0"`).
 
 ```toml
 [dependencies]
-# Before crates.io publication, depend directly on GitHub (or pin with `rev = "<commit-sha>"`)
-minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
+minecraft-remote-client = "2400.4.0"
+# To depend directly on GitHub instead (or pin with `rev = "<commit-sha>"`):
+# minecraft-remote-client = { git = "https://github.com/Naohiro2g/minecraft-remote-rust", branch = "main" }
 # If you already cloned the repo locally, a path dependency works too:
 # minecraft-remote-client = { path = "../minecraft-remote-rust" }
 ```

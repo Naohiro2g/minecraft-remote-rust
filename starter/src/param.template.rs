@@ -7,24 +7,28 @@
 
 #![allow(dead_code)]
 
-// 1. ローカルの Paper サーバー (既定)
+// 1. 手元の Python箱庭（ペアリング不要・1台完結入門先、既定）
 pub const HOST: &str = "127.0.0.1";
-pub const PORT: u16 = 25575;
+pub const PORT: u16 = 25525;
 
-// 2. ローカルの .NET 箱庭 (McRemote .NET Sandbox)
+// 2. 手元の .NET箱庭 LAN
 // pub const HOST: &str = "127.0.0.1";
 // pub const PORT: u16 = 25585;
 
-// 3. 公式マイクラ箱庭 (protocol 24.0.0)
+// 3. 手元の Paper＋McRemote
+// pub const HOST: &str = "127.0.0.1";
+// pub const PORT: u16 = 25575;
+
+// 4. 公開マイクラ箱庭（最新版／仮 LTS: "sb-lts.mc-remote.com", 25575）
 // pub const HOST: &str = "sb.mc-remote.com";
 // pub const PORT: u16 = 25575;
 
-// 4. 公式 .NET 箱庭 (protocol 24.0.0)
+// 5. 公開 .NET箱庭（最新版／仮 LTS: "dotnet-sb-lts.mc-remote.com", 25586）
 // pub const HOST: &str = "dotnet-sb.mc-remote.com";
-// pub const PORT: u16 = 25586;
+// pub const PORT: u16 = 25585;
 
 /// Target build dimension (`"overworld"`, `"nether"`, `"end"`, or `<namespace>:<path>`).
 pub const DIMENSION: &str = "overworld";
 
-/// Session build origin `[x, y, z]`.
-pub const BUILD_ORIGIN: [i64; 3] = [0, 0, 0];
+/// Session build origin `[x, y, z]` (`[200, 0, 200]` works across Python Sandbox, .NET Sandbox, and Paper + McRemote).
+pub const BUILD_ORIGIN: [i64; 3] = [200, 0, 200];
